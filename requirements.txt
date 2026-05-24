@@ -1,0 +1,7 @@
+# Runtime dependencies — install with: pip install -r requirements.txt
+# Versions match pyproject.toml. Use uv for a lockfile-pinned install instead.
+
+pymupdf4llm>=0.0.17
+fastapi>=0.115
+uvicorn[standard]>=0.32
+python-multipart>=0.0.12
