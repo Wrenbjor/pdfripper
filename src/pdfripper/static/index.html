@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>pdfripper</title>
+<style>
+  :root {
+    --bg: #0b0d10;
+    --panel: #14181d;
+    --panel-2: #1b2027;
+    --border: #262d36;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #ff6a3d;
+    --accent-dim: #6b3220;
+    --ok: #3fb950;
+    --err: #f85149;
+    --warn: #d29922;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 100vh; }
+  body { display: flex; flex-direction: column; }
+  header { padding: 18px 28px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 14px; }
+  header h1 { font-size: 16px; font-weight: 600; letter-spacing: 0.5px; margin: 0; }
+  header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+  header .meta { margin-left: auto; color: var(--muted); font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  main { flex: 1; padding: 28px; max-width: 1100px; width: 100%; margin: 0 auto; }
+  .drop {
+    border: 2px dashed var(--border);
+    border-radius: 14px;
+    padding: 56px 24px;
+    text-align: center;
+    background: var(--panel);
+    transition: all 120ms ease;
+    cursor: pointer;
+  }
+  .drop:hover, .drop.dragging { border-color: var(--accent); background: var(--panel-2); }
+  .drop h2 { margin: 0 0 8px; font-size: 22px; font-weight: 500; }
+  .drop p { margin: 0; color: var(--muted); font-size: 14px; }
+  .drop .kbd { padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; font-family: ui-monospace, monospace; font-size: 12px; color: var(--text); }
+  input[type=file] { display: none; }
+  .toolbar { display: flex; gap: 10px; align-items: center; margin: 22px 0 12px; }
+  .toolbar .spacer { flex: 1; }
+  button {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; cursor: pointer;
+    font-family: inherit; transition: all 120ms ease;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #0b0d10; font-weight: 600; }
+  button.primary:hover:not(:disabled) { filter: brightness(1.1); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .counts { color: var(--muted); font-size: 13px; font-family: ui-monospace, monospace; }
+  .counts strong { color: var(--text); }
+  .files { list-style: none; padding: 0; margin: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--panel); }
+  .files li {
+    display: grid; grid-template-columns: 28px 1fr auto auto; gap: 14px; align-items: center;
+    padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 14px;
+  }
+  .files li:last-child { border-bottom: none; }
+  .status { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+  .status.queued { background: var(--muted); }
+  .status.processing { background: var(--warn); animation: pulse 1s ease-in-out infinite; }
+  .status.done { background: var(--ok); }
+  .status.error { background: var(--err); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name .err { color: var(--err); font-size: 12px; display: block; font-family: ui-monospace, monospace; }
+  .size { color: var(--muted); font-size: 12px; font-family: ui-monospace, monospace; min-width: 90px; text-align: right; }
+  .dl { background: transparent; border: 1px solid var(--border); color: var(--text); padding: 4px 10px; font-size: 12px; border-radius: 6px; text-decoration: none; display: inline-block; }
+  .dl:hover { border-color: var(--accent); color: var(--accent); }
+  .dl.disabled { opacity: 0.3; pointer-events: none; }
+  .empty { color: var(--muted); text-align: center; padding: 32px; font-size: 13px; }
+  footer { padding: 16px 28px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; font-family: ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot"></span>
+  <h1>pdfripper</h1>
+  <span class="meta" id="meta">—</span>
+</header>
+<main>
+  <div class="drop" id="drop">
+    <h2>Drop PDFs here</h2>
+    <p>or click to select &middot; <span class="kbd">Ctrl+V</span> to paste files</p>
+    <input type="file" id="picker" accept="application/pdf,.pdf" multiple />
+  </div>
+
+  <div class="toolbar">
+    <span class="counts" id="counts">no files yet</span>
+    <span class="spacer"></span>
+    <button id="clearBtn" disabled>Clear</button>
+    <button id="zipBtn" class="primary" disabled>Download all (ZIP)</button>
+  </div>
+
+  <ul class="files" id="files">
+    <li class="empty">Drop some PDFs to start.</li>
+  </ul>
+</main>
+<footer>text-only extraction · images stripped · whitespace collapsed for token efficiency</footer>
+
+<script>
+const drop = document.getElementById('drop');
+const picker = document.getElementById('picker');
+const filesEl = document.getElementById('files');
+const countsEl = document.getElementById('counts');
+const zipBtn = document.getElementById('zipBtn');
+const clearBtn = document.getElementById('clearBtn');
+const metaEl = document.getElementById('meta');
+
+let currentBatch = null;
+let pollTimer = null;
+
+const fmtBytes = (n) => {
+  if (!n) return '—';
+  const u = ['B', 'KB', 'MB', 'GB']; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return `${n.toFixed(n < 10 ? 1 : 0)} ${u[i]}`;
+};
+
+fetch('/api/info').then(r => r.json()).then(d => {
+  metaEl.textContent = `${d.workers} worker${d.workers === 1 ? '' : 's'} · ${d.work_dir}`;
+});
+
+drop.addEventListener('click', () => picker.click());
+drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('dragging'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('dragging'));
+drop.addEventListener('drop', (e) => {
+  e.preventDefault();
+  drop.classList.remove('dragging');
+  upload([...e.dataTransfer.files]);
+});
+picker.addEventListener('change', () => upload([...picker.files]));
+window.addEventListener('paste', (e) => {
+  const files = [...(e.clipboardData?.files ?? [])];
+  if (files.length) upload(files);
+});
+
+clearBtn.addEventListener('click', async () => {
+  if (!currentBatch) return;
+  if (!confirm('Clear this batch? Files will be deleted from the server.')) return;
+  await fetch(`/api/jobs/${currentBatch}`, { method: 'DELETE' });
+  currentBatch = null;
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  render({ files: [], counts: { total: 0, done: 0, error: 0, processing: 0, queued: 0 } });
+});
+
+zipBtn.addEventListener('click', () => {
+  if (!currentBatch) return;
+  window.location.href = `/api/jobs/${currentBatch}/zip`;
+});
+
+async function upload(fileList) {
+  const pdfs = fileList.filter(f => f.name.toLowerCase().endsWith('.pdf'));
+  if (!pdfs.length) return;
+  const fd = new FormData();
+  pdfs.forEach(f => fd.append('files', f, f.name));
+  const res = await fetch('/api/jobs', { method: 'POST', body: fd });
+  if (!res.ok) { alert(`Upload failed: ${res.status}`); return; }
+  const job = await res.json();
+  currentBatch = job.id;
+  render(job);
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(refresh, 600);
+}
+
+async function refresh() {
+  if (!currentBatch) return;
+  const res = await fetch(`/api/jobs/${currentBatch}`);
+  if (!res.ok) return;
+  const job = await res.json();
+  render(job);
+  const { processing, queued } = job.counts;
+  if (processing === 0 && queued === 0) {
+    clearInterval(pollTimer); pollTimer = null;
+  }
+}
+
+function render(job) {
+  const c = job.counts;
+  if (c.total === 0) {
+    filesEl.innerHTML = '<li class="empty">Drop some PDFs to start.</li>';
+    countsEl.textContent = 'no files yet';
+    zipBtn.disabled = true;
+    clearBtn.disabled = true;
+    return;
+  }
+  countsEl.innerHTML = `<strong>${c.done}</strong>/${c.total} done · ${c.processing} processing · ${c.queued} queued${c.error ? ` · <span style="color:var(--err)">${c.error} error</span>` : ''}`;
+  zipBtn.disabled = c.done === 0;
+  clearBtn.disabled = false;
+
+  filesEl.innerHTML = job.files.map(f => `
+    <li>
+      <span class="status ${f.status}" title="${f.status}"></span>
+      <span class="name">
+        ${escapeHtml(f.name)}
+        ${f.error ? `<span class="err">${escapeHtml(f.error)}</span>` : ''}
+      </span>
+      <span class="size">${fmtBytes(f.bytes_in)} → ${fmtBytes(f.bytes_out)}</span>
+      ${f.status === 'done'
+        ? `<a class="dl" href="/api/files/${f.id}/markdown" download="${escapeHtml(f.download_name)}">Download .md</a>`
+        : `<span class="dl disabled">Download .md</span>`}
+    </li>
+  `).join('');
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+</script>
+</body>
+</html>
